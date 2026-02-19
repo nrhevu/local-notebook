@@ -1,0 +1,19 @@
+[project]
+name = "local-notebook-cli"
+version = "1.0.0"
+description = "Terminal app to chat with local files using Gemini"
+requires-python = ">=3.9"
+dependencies = [
+    "llama-index",
+    "llama-index-llms-gemini",
+    "llama-index-embeddings-gemini",
+    "llama-index-vector-stores-lancedb",
+    "lancedb",
+    "python-dotenv",
+    "pydantic",
+]
+
+[tool.uv]
+dev-dependencies = []
+
+[tool.uv.sources]

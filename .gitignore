@@ -8,7 +8,10 @@ __pycache__/
 env/
 venv/
 ENV/
-.venv
+.venv/
+
+# uv lock file should be committed for reproducible builds
+# uv.lock is tracked by git
 
 # Local notebook data
 .local-notebook/

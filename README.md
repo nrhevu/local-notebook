@@ -30,26 +30,41 @@ A terminal application to chat with local files using Google Gemini and RAG (Ret
 
 - Node.js 18+ and npm
 - Python 3.9+
+- [uv](https://docs.astral.sh/uv/) - Fast Python package manager
 - Google AI API Key ([Get one here](https://makersuite.google.com/app/apikey))
+
+Install uv if you haven't already:
+```bash
+# macOS/Linux
+curl -LsSf https://astral.sh/uv/install.sh | sh
+
+# Windows
+powershell -c "irm https://astral.sh/uv/install.ps1 | iex"
+```
 
 ### Setup
 
-1. **Clone and navigate to the project:**
-   ```bash
-   cd terminal-notebooklm
-   ```
+**Quick setup (recommended):**
+```bash
+npm run setup
+cp .env.example .env
+# Edit .env and add your GOOGLE_API_KEY
+```
 
-2. **Install Node.js dependencies:**
+**Manual setup:**
+
+1. **Install Node.js dependencies:**
    ```bash
    npm install
    ```
 
-3. **Install Python dependencies:**
+2. **Create Python virtual environment and install dependencies:**
    ```bash
-   pip install -r requirements.txt
+   uv venv           # Create .venv virtual environment
+   uv sync           # Install dependencies from pyproject.toml
    ```
 
-4. **Create `.env` file:**
+3. **Create `.env` file:**
    ```bash
    cp .env.example .env
    ```
@@ -59,7 +74,7 @@ A terminal application to chat with local files using Google Gemini and RAG (Ret
    GOOGLE_API_KEY=your_actual_api_key_here
    ```
 
-5. **Build the TypeScript code:**
+4. **Build the TypeScript code:**
    ```bash
    npm run build
    ```
@@ -124,8 +139,10 @@ Assistant: [Streams response based on the content of engine.py]
 │
 ├── .env                       # API keys (create from .env.example)
 ├── .env.example              # Template
+├── .python-version           # Python version specification
 ├── package.json              # Node.js dependencies
-├── requirements.txt          # Python dependencies
+├── pyproject.toml            # Python dependencies (managed by uv)
+├── uv.lock                   # Locked Python dependency versions
 └── tsconfig.json             # TypeScript config
 ```
 
@@ -193,9 +210,14 @@ echo "GOOGLE_API_KEY=your_key_here" > .env
 ```
 
 ### "Python process exited with code 1"
-Check that all Python dependencies are installed:
+Check that the virtual environment exists and dependencies are installed:
 ```bash
-pip install -r requirements.txt
+uv venv && uv sync
+```
+
+Or use the npm script:
+```bash
+npm run setup:python
 ```
 
 ### "Module not found" errors
@@ -221,6 +243,24 @@ npm run dev
 ```bash
 npm run build
 npm start
+```
+
+### Clean build artifacts:
+```bash
+npm run clean        # Remove dist/ and .local-notebook/
+npm run clean:python # Remove .venv/ virtual environment
+```
+
+### Manage Python dependencies:
+```bash
+# Add a new package
+uv add package-name
+
+# Remove a package
+uv remove package-name
+
+# Update all packages
+uv sync --upgrade
 ```
 
 ## Technology Stack

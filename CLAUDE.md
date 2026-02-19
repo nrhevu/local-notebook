@@ -25,8 +25,10 @@ LocalNotebook CLI is a terminal application for chatting with local files using 
 
 ### Initial Setup
 ```bash
+npm run setup                  # Install Node.js + Python dependencies (recommended)
+# OR manually:
 npm install                    # Install Node.js dependencies
-pip install -r requirements.txt # Install Python dependencies
+uv venv && uv sync            # Create venv and install Python dependencies
 cp .env.example .env           # Create .env and add GOOGLE_API_KEY
 ```
 
@@ -37,13 +39,22 @@ npm run build                  # Build TypeScript and copy Python backend to dis
 npm start                      # Run built application
 ```
 
+### Python Dependency Management
+```bash
+uv add package-name            # Add a new Python package
+uv remove package-name         # Remove a Python package
+uv sync --upgrade              # Update all Python packages
+npm run setup:python           # Recreate venv and reinstall packages
+npm run clean:python           # Delete .venv/ directory
+```
+
 ### Debugging
 ```bash
 # Reset vector database and cache
-rm -rf .local-notebook/
+npm run clean                  # or: rm -rf .local-notebook/
 
 # Test Python backend directly - type JSON manually
-python3 src/backend/engine.py
+.venv/bin/python3 src/backend/engine.py
 # Example input: {"query": "test", "files": ["README.md"]}
 # Press Ctrl+D to send EOF
 
@@ -158,7 +169,7 @@ Python scripts are discovered relative to `__dirname` in PythonBridge.
 
 ### LlamaIndex Settings (engine.py)
 ```python
-Settings.llm = Gemini(model="models/gemini-1.5-flash")
+Settings.llm = Gemini(model="models/gemini-2.5-flash")
 Settings.embed_model = GeminiEmbedding(model_name="models/embedding-001")
 Settings.node_parser = SentenceSplitter(chunk_size=512, chunk_overlap=50)
 ```
@@ -202,6 +213,8 @@ Extensions: `.pyc`, `.pyo`, `.exe`, `.dll`, `.so`, `.dylib`, `.png`, `.jpg`, `.j
 4. **Cache invalidation is automatic** - Deleting `.local-notebook/` resets everything
 5. **File paths must be absolute in cache** - Relative paths cause cache misses
 6. **LanceDB requires explicit table names** - Without it, table conflicts occur
+7. **Use uv for Python dependencies** - Don't use pip/conda, always use `uv add/remove/sync`
+8. **Virtual environment is required** - PythonBridge looks for `.venv/` first, then falls back to system Python
 
 ## Environment Variables
 
@@ -211,8 +224,31 @@ Extensions: `.pyc`, `.pyo`, `.exe`, `.dll`, `.so`, `.dylib`, `.png`, `.jpg`, `.j
 
 ## Dependency Management
 
-**Python**: Dependencies checked at runtime by `check_dependencies()` in engine.py before imports. Returns clear JSON error if packages missing.
+### Python (uv)
+- Uses **uv** for fast, reliable Python dependency management
+- Dependencies defined in `pyproject.toml` (not requirements.txt)
+- Virtual environment created in `.venv/` directory
+- `uv.lock` file ensures reproducible builds (committed to git)
+- PythonBridge automatically detects and uses `.venv/bin/python3` if available
+- Falls back to system `python3` if no venv found
 
-**Node.js**: Standard npm dependencies, TypeScript compiled with `tsc`.
+**Adding dependencies:**
+```bash
+uv add package-name           # Add to pyproject.toml and install
+uv sync                        # Sync installed packages with lock file
+```
 
-Both dependency files (`package.json`, `requirements.txt`) must be updated when adding libraries.
+**Runtime checks**: `check_dependencies()` in engine.py validates imports before starting. Returns clear JSON error if packages missing.
+
+### Node.js (npm)
+- Standard npm dependencies managed in `package.json`
+- TypeScript compiled with `tsc`
+- Uses ES modules (`"type": "module"`)
+
+### Virtual Environment Detection
+
+**PythonBridge.findPythonExecutable()** checks in order:
+1. `.venv/bin/python3` (Unix)
+2. `.venv/bin/python` (Unix)
+3. `.venv/Scripts/python.exe` (Windows)
+4. Falls back to `python3` (Unix) or `python` (Windows)

@@ -3,6 +3,7 @@
  */
 import { spawn, ChildProcess } from 'child_process';
 import * as path from 'path';
+import * as fs from 'fs';
 import { QueryPayload, BackendResponse } from './types.js';
 import { fileURLToPath } from 'url';
 import { dirname } from 'path';
@@ -20,6 +21,30 @@ export class PythonBridge {
     this.registerCleanupHandlers();
   }
 
+  /**
+   * Find Python executable, preferring virtual environment
+   */
+  private findPythonExecutable(): string {
+    // Get project root (assuming we're in dist/frontend or src/frontend)
+    const projectRoot = path.resolve(__dirname, '..', '..');
+
+    // Check for virtual environment Python (uv creates .venv)
+    const venvPaths = [
+      path.join(projectRoot, '.venv', 'bin', 'python3'),      // Unix
+      path.join(projectRoot, '.venv', 'bin', 'python'),       // Unix
+      path.join(projectRoot, '.venv', 'Scripts', 'python.exe'), // Windows
+    ];
+
+    for (const venvPath of venvPaths) {
+      if (fs.existsSync(venvPath)) {
+        return venvPath;
+      }
+    }
+
+    // Fall back to system Python
+    return process.platform === 'win32' ? 'python' : 'python3';
+  }
+
   private registerCleanupHandlers(): void {
     // Register cleanup handlers for process exit to prevent orphaned Python processes
     process.on('exit', () => this.close());
@@ -35,9 +60,10 @@ export class PythonBridge {
 
   private startPythonProcess(): void {
     const scriptPath = path.join(__dirname, '..', 'backend', 'engine.py');
+    const pythonExecutable = this.findPythonExecutable();
 
-    // Spawn Python process
-    this.process = spawn('python3', [scriptPath], {
+    // Spawn Python process from virtual environment
+    this.process = spawn(pythonExecutable, [scriptPath], {
       stdio: ['pipe', 'pipe', 'pipe'],
     });
 
@@ -67,9 +93,11 @@ export class PythonBridge {
 
     // Handle stderr
     this.process.stderr?.on('data', (data: Buffer) => {
+      const errorStr = data.toString();
+      console.error('[Python Error]', errorStr); // Log Detailed error to terminal
       if (this.onDataCallback) {
         this.onDataCallback({
-          error: data.toString()
+          error: errorStr
         });
       }
     });

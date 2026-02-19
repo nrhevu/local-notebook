@@ -1,4 +1,5 @@
 """RAG engine for indexing and querying local files using LlamaIndex + Gemini + LanceDB."""
+
 import json
 import os
 import sys
@@ -42,7 +43,7 @@ def check_dependencies():
 
     if missing:
         error_msg = {
-            "error": f"Missing required packages: {', '.join(missing)}. Run: pip install -r requirements.txt"
+            "error": f"Missing required packages: {', '.join(missing)}. Run: uv sync"
         }
         print(json.dumps(error_msg), flush=True)
         sys.exit(1)
@@ -80,7 +81,7 @@ class RAGEngine:
         self.cache_manager = CacheManager()
 
         # Configure LlamaIndex settings
-        Settings.llm = Gemini(model="models/gemini-1.5-flash", api_key=self.api_key)
+        Settings.llm = Gemini(model="models/gemini-2.5-flash", api_key=self.api_key)
         Settings.embed_model = GeminiEmbedding(
             model_name="models/embedding-001", api_key=self.api_key
         )
@@ -98,25 +99,23 @@ class RAGEngine:
         """Initialize or load the vector store index."""
         try:
             vector_store = LanceDBVectorStore(
-                uri=self.vector_store_path,
-                table_name="documents"
+                uri=self.vector_store_path, table_name="documents"
             )
             storage_context = StorageContext.from_defaults(vector_store=vector_store)
 
             # Try to load existing index, create new one if it doesn't exist
             try:
                 self.index = VectorStoreIndex.from_vector_store(
-                    vector_store=vector_store,
-                    storage_context=storage_context
+                    vector_store=vector_store, storage_context=storage_context
                 )
             except Exception:
                 # Create new empty index if table doesn't exist
-                self.index = VectorStoreIndex(
-                    nodes=[],
-                    storage_context=storage_context
-                )
+                self.index = VectorStoreIndex(nodes=[], storage_context=storage_context)
         except Exception as e:
-            print(json.dumps({"error": f"Failed to initialize index: {str(e)}"}), flush=True)
+            print(
+                json.dumps({"error": f"Failed to initialize index: {str(e)}"}),
+                flush=True,
+            )
             raise
 
     def index_files(self, file_paths: List[str]) -> None:
@@ -125,13 +124,20 @@ class RAGEngine:
         changed_files = self.cache_manager.get_changed_files(file_paths)
 
         if not changed_files:
-            print(json.dumps({"status": "No new or changed files to index"}), flush=True)
+            print(
+                json.dumps({"status": "No new or changed files to index"}), flush=True
+            )
             return
 
-        print(json.dumps({
-            "status": f"Indexing {len(changed_files)} file(s)",
-            "files": changed_files
-        }), flush=True)
+        print(
+            json.dumps(
+                {
+                    "status": f"Indexing {len(changed_files)} file(s)",
+                    "files": changed_files,
+                }
+            ),
+            flush=True,
+        )
 
         try:
             # Load documents
@@ -143,9 +149,12 @@ class RAGEngine:
                     docs = reader.load_data()
                     documents.extend(docs)
                 except Exception as e:
-                    print(json.dumps({
-                        "warning": f"Failed to read {file_path}: {str(e)}"
-                    }), flush=True)
+                    print(
+                        json.dumps(
+                            {"warning": f"Failed to read {file_path}: {str(e)}"}
+                        ),
+                        flush=True,
+                    )
 
             if not documents:
                 print(json.dumps({"status": "No documents to index"}), flush=True)
@@ -159,9 +168,12 @@ class RAGEngine:
                 # Update cache
                 self.cache_manager.update_files(changed_files)
 
-                print(json.dumps({
-                    "status": f"Successfully indexed {len(documents)} document(s)"
-                }), flush=True)
+                print(
+                    json.dumps(
+                        {"status": f"Successfully indexed {len(documents)} document(s)"}
+                    ),
+                    flush=True,
+                )
 
         except Exception as e:
             print(json.dumps({"error": f"Indexing failed: {str(e)}"}), flush=True)
@@ -175,10 +187,7 @@ class RAGEngine:
 
         try:
             # Create chat engine
-            chat_engine = self.index.as_chat_engine(
-                chat_mode="context",
-                verbose=False
-            )
+            chat_engine = self.index.as_chat_engine(chat_mode="context", verbose=False)
 
             if stream:
                 # Stream response
@@ -221,7 +230,9 @@ def main():
                 print(json.dumps({"error": str(e)}), flush=True)
 
     except Exception as e:
-        print(json.dumps({"error": f"Engine initialization failed: {str(e)}"}), flush=True)
+        print(
+            json.dumps({"error": f"Engine initialization failed: {str(e)}"}), flush=True
+        )
         sys.exit(1)
 
 
