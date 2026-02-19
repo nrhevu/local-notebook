@@ -1,0 +1,12 @@
+# LlamaIndex core and integrations
+llama-index
+llama-index-llms-gemini
+llama-index-embeddings-gemini
+llama-index-vector-stores-lancedb
+
+# Vector DB
+lancedb
+
+# Utilities
+python-dotenv
+pydantic
