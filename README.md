@@ -7,7 +7,7 @@ A terminal application to chat with local files using Google Gemini and RAG (Ret
 - **Interactive CLI Chat Interface**: Built with Ink (React for CLI)
 - **File Mention System**: Use `@` to select and include files in your queries
 - **Smart Caching**: Only re-indexes files that have changed (SHA-256 hash tracking)
-- **Streaming Responses**: Real-time response streaming from Gemini 1.5 Flash
+- **Streaming Responses**: Real-time response streaming from Gemini 2.0 Flash Experimental
 - **Vector Search**: Powered by LlamaIndex and LanceDB
 - **Persistent Index**: Stores embeddings in `.local-notebook/` for fast queries
 
@@ -161,9 +161,9 @@ Assistant: [Streams response based on the content of engine.py]
    - Uses LlamaIndex to:
      - Parse documents with `SimpleDirectoryReader`
      - Chunk with `SentenceSplitter` (512 tokens, 50 overlap)
-     - Embed with Gemini `embedding-001`
+     - Embed with Gemini `text-embedding-004`
      - Store in LanceDB vector database
-   - Queries using Gemini 1.5 Flash
+   - Queries using Gemini 2.0 Flash Experimental
    - Streams response tokens as JSON: `{"token": "..."}`
 
 ### Frontend (Node.js)
@@ -266,8 +266,8 @@ uv sync --upgrade
 ## Technology Stack
 
 - **Frontend**: Node.js, TypeScript, Ink, ink-text-input, ink-select-input
-- **Backend**: Python, LlamaIndex, Google Gemini 1.5 Flash, LanceDB
-- **Embeddings**: Gemini embedding-001
+- **Backend**: Python, LlamaIndex, Google Gemini 2.0 Flash Experimental, LanceDB
+- **Embeddings**: Gemini text-embedding-004
 - **Storage**: LanceDB (vector database), JSON (cache)
 
 ## License

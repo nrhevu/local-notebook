@@ -22,14 +22,14 @@ def check_dependencies():
         missing.append("llama-index")
 
     try:
-        from llama_index.embeddings.gemini import GeminiEmbedding
+        from llama_index.embeddings.google_genai import GoogleGenAIEmbedding
     except ImportError:
-        missing.append("llama-index-embeddings-gemini")
+        missing.append("llama-index-embeddings-google-genai")
 
     try:
-        from llama_index.llms.gemini import Gemini
+        from llama_index.llms.google_genai import GoogleGenAI
     except ImportError:
-        missing.append("llama-index-llms-gemini")
+        missing.append("llama-index-llms-google-genai")
 
     try:
         from llama_index.vector_stores.lancedb import LanceDBVectorStore
@@ -60,8 +60,8 @@ from llama_index.core import (
     VectorStoreIndex,
 )
 from llama_index.core.node_parser import SentenceSplitter
-from llama_index.embeddings.gemini import GeminiEmbedding
-from llama_index.llms.gemini import Gemini
+from llama_index.embeddings.google_genai import GoogleGenAIEmbedding
+from llama_index.llms.google_genai import GoogleGenAI
 from llama_index.vector_stores.lancedb import LanceDBVectorStore
 
 from cache_manager import CacheManager
@@ -81,9 +81,9 @@ class RAGEngine:
         self.cache_manager = CacheManager()
 
         # Configure LlamaIndex settings
-        Settings.llm = Gemini(model="models/gemini-2.5-flash", api_key=self.api_key)
-        Settings.embed_model = GeminiEmbedding(
-            model_name="models/embedding-001", api_key=self.api_key
+        Settings.llm = GoogleGenAI(model="gemini-2.0-flash-exp", api_key=self.api_key)
+        Settings.embed_model = GoogleGenAIEmbedding(
+            model_name="models/text-embedding-004", api_key=self.api_key
         )
         Settings.node_parser = SentenceSplitter(chunk_size=512, chunk_overlap=50)
 

@@ -5,12 +5,12 @@ description = "Terminal app to chat with local files using Gemini"
 requires-python = ">=3.9"
 dependencies = [
     "llama-index",
-    "llama-index-llms-gemini",
-    "llama-index-embeddings-gemini",
     "llama-index-vector-stores-lancedb",
     "lancedb",
     "python-dotenv",
     "pydantic",
+    "llama-index-llms-google-genai>=0.7.4",
+    "llama-index-embeddings-google-genai>=0.3.2",
 ]
 
 [tool.uv]

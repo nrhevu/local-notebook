@@ -122,7 +122,7 @@ The application runs as two separate processes that communicate via JSON over st
 - Table name: `"documents"` (explicitly set to avoid conflicts)
 - Initialized with `LanceDBVectorStore(uri=path, table_name="documents")`
 - Persists across sessions
-- Uses Gemini `embedding-001` model for vectors
+- Uses Gemini `text-embedding-004` model for vectors
 
 **Initialization behavior**:
 - First attempts to load existing index from LanceDB table
@@ -169,8 +169,8 @@ Python scripts are discovered relative to `__dirname` in PythonBridge.
 
 ### LlamaIndex Settings (engine.py)
 ```python
-Settings.llm = Gemini(model="models/gemini-2.5-flash")
-Settings.embed_model = GeminiEmbedding(model_name="models/embedding-001")
+Settings.llm = GoogleGenAI(model="gemini-2.0-flash-exp")
+Settings.embed_model = GoogleGenAIEmbedding(model_name="models/text-embedding-004")
 Settings.node_parser = SentenceSplitter(chunk_size=512, chunk_overlap=50)
 ```
 
