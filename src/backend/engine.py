@@ -129,7 +129,7 @@ class RAGEngine:
         # Configure LlamaIndex settings
         Settings.llm = GoogleGenAI(model="gemini-2.5-flash", api_key=self.api_key)
         Settings.embed_model = GoogleGenAIEmbedding(
-            model_name="models/embedding-001", api_key=self.api_key
+            model_name="models/gemini-embedding-001", api_key=self.api_key
         )
         Settings.node_parser = SentenceSplitter(chunk_size=512, chunk_overlap=50)
 
@@ -173,7 +173,9 @@ class RAGEngine:
                 self.index = None
                 print(
                     json.dumps(
-                        {"status": "No existing index found. Will create on first indexing."}
+                        {
+                            "status": "No existing index found. Will create on first indexing."
+                        }
                     ),
                     flush=True,
                 )

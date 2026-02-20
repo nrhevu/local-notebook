@@ -173,7 +173,7 @@ Python scripts are discovered relative to `__dirname` in PythonBridge.
 
 ### LlamaIndex Settings (engine.py)
 ```python
-Settings.llm = GoogleGenAI(model="models/gemini-1.5-flash")
+Settings.llm = GoogleGenAI(model="gemini-2.5-flash")
 Settings.embed_model = GoogleGenAIEmbedding(model_name="models/embedding-001")
 Settings.node_parser = SentenceSplitter(chunk_size=512, chunk_overlap=50)
 ```
