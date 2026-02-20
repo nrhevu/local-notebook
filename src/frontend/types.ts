@@ -28,3 +28,21 @@ export interface BackendResponse {
   files?: string[];
   response?: string;
 }
+
+// Autocomplete types
+export interface MentionPosition {
+  start: number;      // Index where @ appears
+  filterText: string; // Text typed after @
+}
+
+export interface AutocompleteState {
+  active: boolean;
+  mentionStart: number;
+  filterText: string;
+  selectedIndex: number;
+}
+
+export interface ParsedInput {
+  cleanText: string;
+  files: string[];
+}

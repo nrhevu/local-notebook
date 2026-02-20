@@ -1,11 +1,12 @@
 /**
- * Main chat UI component
+ * Main chat UI component with inline @ file autocomplete
  */
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import { Box, Text, useInput, useApp } from 'ink';
-import TextInput from 'ink-text-input';
 import { Message } from '../types.js';
-import { FileSelector } from './FileSelector.js';
+import { AutocompleteTextInput } from './AutocompleteTextInput.js';
+import { getFilesInDirectory } from '../utils.js';
+import { parseInputMentions } from '../utils/autocomplete.js';
 
 interface ChatUIProps {
   messages: Message[];
@@ -21,56 +22,34 @@ export const ChatUI: React.FC<ChatUIProps> = ({
   onSubmit
 }) => {
   const [input, setInput] = useState('');
-  const [selectedFiles, setSelectedFiles] = useState<string[]>([]);
-  const [showFileSelector, setShowFileSelector] = useState(false);
+  const [files, setFiles] = useState<string[]>([]);
   const { exit } = useApp();
 
+  // Load files once on mount
+  useEffect(() => {
+    const cwd = process.cwd();
+    const fileList = getFilesInDirectory(cwd, true);
+    setFiles(fileList);
+  }, []);
+
+  // Create set for fast lookup when parsing mentions
+  const fileSet = useMemo(() => new Set(files), [files]);
+
   useInput((inputChar, key) => {
-    if (key.escape && showFileSelector) {
-      setShowFileSelector(false);
-    } else if (key.ctrl && inputChar === 'c') {
+    if (key.ctrl && inputChar === 'c') {
       exit();
-    } else if (key.backspace && selectedFiles.length > 0 && input.length === 0) {
-      // Remove last selected file when input is empty and backspace is pressed
-      removeFile(selectedFiles.length - 1);
     }
   });
 
-  const handleInputChange = (value: string) => {
-    setInput(value);
+  const handleSubmit = (value: string) => {
+    if (!value.trim()) return;
 
-    // Check if user typed '@' at the end
-    if (value.endsWith('@')) {
-      setShowFileSelector(true);
-      setInput(value.slice(0, -1)); // Remove the '@'
-    }
+    // Parse @mentions from input
+    const { cleanText, files: mentionedFiles } = parseInputMentions(value, fileSet);
+
+    onSubmit(cleanText.trim(), mentionedFiles);
+    setInput('');
   };
-
-  const handleFileSelect = (file: string) => {
-    setSelectedFiles([...selectedFiles, file]);
-    setShowFileSelector(false);
-  };
-
-  const handleSubmit = () => {
-    if (input.trim() || selectedFiles.length > 0) {
-      onSubmit(input.trim(), selectedFiles);
-      setInput('');
-      setSelectedFiles([]);
-    }
-  };
-
-  const removeFile = (index: number) => {
-    setSelectedFiles(selectedFiles.filter((_, i) => i !== index));
-  };
-
-  if (showFileSelector) {
-    return (
-      <FileSelector
-        onSelect={handleFileSelect}
-        onCancel={() => setShowFileSelector(false)}
-      />
-    );
-  }
 
   return (
     <Box flexDirection="column" padding={1}>
@@ -120,36 +99,25 @@ export const ChatUI: React.FC<ChatUIProps> = ({
         )}
       </Box>
 
-      {/* Selected files display */}
-      {selectedFiles.length > 0 && (
-        <Box flexDirection="column" marginBottom={1}>
-          <Text color="yellow">Selected files:</Text>
-          {selectedFiles.map((file, idx) => (
-            <Box key={idx} marginLeft={2}>
-              <Text>
-                {idx + 1}. {file}
-                <Text dimColor> (Press Backspace to remove)</Text>
-              </Text>
-            </Box>
-          ))}
+      {/* Input area with inline autocomplete */}
+      <Box borderStyle="single" borderColor="gray" paddingX={1} flexDirection="column">
+        <Box>
+          <Text color="green">You: </Text>
         </Box>
-      )}
-
-      {/* Input area */}
-      <Box borderStyle="single" borderColor="gray" paddingX={1}>
-        <Text color="green">You: </Text>
-        <TextInput
+        <AutocompleteTextInput
           value={input}
-          onChange={handleInputChange}
+          onChange={setInput}
           onSubmit={handleSubmit}
+          files={files}
           placeholder="Type your message (use @ to mention files)..."
+          isActive={!isLoading}
         />
       </Box>
 
       {/* Help text */}
       <Box marginTop={1}>
         <Text dimColor>
-          Type @ to select files | Ctrl+C to exit
+          Type @ to autocomplete files | Ctrl+C to exit
         </Text>
       </Box>
     </Box>
