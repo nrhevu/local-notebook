@@ -15,6 +15,8 @@ export class PythonBridge {
   private process: ChildProcess | null = null;
   private onDataCallback: ((data: BackendResponse) => void) | null = null;
   private buffer: string = '';
+  // Track if we've sent a structured error via stdout to avoid duplicate error messages on exit
+  private hasReportedStdoutError: boolean = false;
 
   constructor() {
     this.startPythonProcess();
@@ -45,6 +47,54 @@ export class PythonBridge {
     return process.platform === 'win32' ? 'python' : 'python3';
   }
 
+  /**
+   * Check if stderr message is a known benign warning that should be ignored.
+   *
+   * Defense-in-depth: Python suppresses stderr during initialization, but some
+   * warnings may leak through due to buffering or async I/O. This provides
+   * a second layer of filtering.
+   */
+  private isBenignStderrMessage(errorStr: string): boolean {
+    const benignPatterns: (string | RegExp)[] = [
+      // LanceDB writes this to stderr when table doesn't exist yet - it's expected on first run
+      /table .+ doesn't exist/i,
+      /table not found/i,
+    ];
+
+    return benignPatterns.some(pattern => {
+      if (pattern instanceof RegExp) {
+        return pattern.test(errorStr);
+      }
+      // String pattern - case-insensitive substring match
+      return errorStr.toLowerCase().includes(pattern.toLowerCase());
+    });
+  }
+
+  private parseStderrMessage(errorStr: string): BackendResponse | null {
+    // Filter out known benign messages from libraries
+    if (this.isBenignStderrMessage(errorStr)) {
+      return null;  // Signal to caller that this should be ignored
+    }
+
+    try {
+      const errorObj = JSON.parse(errorStr);
+
+      // Structured error from our Python code - preserve structure
+      if (errorObj.error) {
+        return {
+          error: errorObj.error,
+          traceback: errorObj.traceback  // Keep separate for optional display
+        };
+      }
+
+      // JSON but not our error format - pass through
+      return { error: errorStr };
+    } catch {
+      // Not JSON - raw stderr from libraries
+      return { error: errorStr };
+    }
+  }
+
   private registerCleanupHandlers(): void {
     // Register cleanup handlers for process exit to prevent orphaned Python processes
     process.on('exit', () => this.close());
@@ -61,6 +111,10 @@ export class PythonBridge {
   private startPythonProcess(): void {
     const scriptPath = path.join(__dirname, '..', 'backend', 'engine.py');
     const pythonExecutable = this.findPythonExecutable();
+
+    console.error('[Python Bridge] Starting Python process');
+    console.error(`  Python: ${pythonExecutable}`);
+    console.error(`  Script: ${scriptPath}`);
 
     // Spawn Python process from virtual environment
     this.process = spawn(pythonExecutable, [scriptPath], {
@@ -79,6 +133,9 @@ export class PythonBridge {
           try {
             const parsed = JSON.parse(line);
             if (this.onDataCallback) {
+              if (parsed.error) {
+                this.hasReportedStdoutError = true;
+              }
               this.onDataCallback(parsed);
             }
           } catch (e) {
@@ -91,22 +148,41 @@ export class PythonBridge {
       this.buffer = lines[lines.length - 1];
     });
 
-    // Handle stderr
+    // Handle stderr - capture any genuine errors or warnings
     this.process.stderr?.on('data', (data: Buffer) => {
       const errorStr = data.toString();
-      console.error('[Python Error]', errorStr); // Log Detailed error to terminal
+
+      // Parse stderr - returns null for benign messages that should be ignored
+      const parsed = this.parseStderrMessage(errorStr);
+
+      if (parsed === null) {
+        // Benign message (e.g., LanceDB "table doesn't exist" warning)
+        // Log it for debugging but don't treat as error
+        console.error('[Python stderr - ignored]', errorStr.trim());
+        return;
+      }
+
+      // Log to console for debugging
+      console.error('━━━ [Python stderr] ━━━');
+      console.error(errorStr);
+
+      // Forward to callback
       if (this.onDataCallback) {
-        this.onDataCallback({
-          error: errorStr
-        });
+        this.onDataCallback(parsed);
       }
     });
 
     // Handle process exit
-    this.process.on('exit', (code) => {
-      if (code !== 0 && this.onDataCallback) {
+    this.process.on('exit', (code, signal) => {
+      const exitInfo = signal ? `signal ${signal}` : `code ${code}`;
+
+      console.error(`[Python Process Exit] ${exitInfo}`);
+
+      // Only show generic error if we haven't sent a structured error via stdout
+      // stderr errors are logged to console but structured stdout errors are more informative for users
+      if (code !== 0 && !this.hasReportedStdoutError && this.onDataCallback) {
         this.onDataCallback({
-          error: `Python process exited with code ${code}`
+          error: `Python process exited with ${exitInfo}.\n\nTroubleshooting:\n- Run 'npm run setup' to install dependencies\n- Check if GOOGLE_API_KEY is set in .env\n- Look for errors in the terminal output above`
         });
       }
     });

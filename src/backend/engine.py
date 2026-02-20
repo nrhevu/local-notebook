@@ -3,6 +3,7 @@
 import json
 import os
 import sys
+import traceback
 from pathlib import Path
 from typing import List, Optional
 
@@ -67,6 +68,51 @@ from llama_index.vector_stores.lancedb import LanceDBVectorStore
 from cache_manager import CacheManager
 
 
+def _is_table_not_found_error(error: Exception) -> bool:
+    """
+    Check if error indicates missing LanceDB table.
+
+    Uses proper exception type checking first, with string matching
+    as fallback for library compatibility.
+
+    Args:
+        error: The exception to check
+
+    Returns:
+        True if error indicates table doesn't exist
+    """
+    # Try proper exception type check first (LlamaIndex 0.9.0+)
+    try:
+        from lancedb.common import TableNotFoundError
+
+        if isinstance(error, TableNotFoundError):
+            return True
+    except (ImportError, AttributeError):
+        pass
+
+    # Fallback string matching for older versions or wrapped exceptions
+    error_msg = str(error).lower()
+    return "doesn't exist" in error_msg or "table not found" in error_msg
+
+
+def send_error(message: str, exception: Exception, raise_after: bool = True) -> None:
+    """Send structured error with traceback to frontend via JSON stdout.
+
+    Args:
+        message: Context message to prepend to error
+        exception: The caught exception
+        raise_after: Whether to re-raise the exception after logging (default: True)
+    """
+    tb = traceback.format_exc()
+    error_detail = {
+        "error": f"{message}: {str(exception)}",
+        "traceback": tb,
+    }
+    print(json.dumps(error_detail), flush=True)
+    if raise_after:
+        raise
+
+
 class RAGEngine:
     """RAG engine for indexing and querying files."""
 
@@ -81,9 +127,9 @@ class RAGEngine:
         self.cache_manager = CacheManager()
 
         # Configure LlamaIndex settings
-        Settings.llm = GoogleGenAI(model="gemini-2.0-flash-exp", api_key=self.api_key)
+        Settings.llm = GoogleGenAI(model="gemini-2.5-flash", api_key=self.api_key)
         Settings.embed_model = GoogleGenAIEmbedding(
-            model_name="models/text-embedding-004", api_key=self.api_key
+            model_name="models/embedding-001", api_key=self.api_key
         )
         Settings.node_parser = SentenceSplitter(chunk_size=512, chunk_overlap=50)
 
@@ -97,26 +143,52 @@ class RAGEngine:
 
     def _initialize_index(self):
         """Initialize or load the vector store index."""
+        # Temporarily redirect stderr to suppress LanceDB warnings during initialization.
+        # LanceDB writes "Table documents doesn't exist yet" on first run - this is expected.
+        old_stderr = sys.stderr
+        sys.stderr = open(os.devnull, "w")
+
         try:
-            vector_store = LanceDBVectorStore(
+            # Create vector store and storage context
+            self._vector_store = LanceDBVectorStore(
                 uri=self.vector_store_path, table_name="documents"
             )
-            storage_context = StorageContext.from_defaults(vector_store=vector_store)
+            self._storage_context = StorageContext.from_defaults(
+                vector_store=self._vector_store
+            )
 
-            # Try to load existing index, create new one if it doesn't exist
-            try:
-                self.index = VectorStoreIndex.from_vector_store(
-                    vector_store=vector_store, storage_context=storage_context
-                )
-            except Exception:
-                # Create new empty index if table doesn't exist
-                self.index = VectorStoreIndex(nodes=[], storage_context=storage_context)
-        except Exception as e:
+            # Try to load existing index
+            self.index = VectorStoreIndex.from_vector_store(
+                vector_store=self._vector_store,
+                storage_context=self._storage_context,
+            )
             print(
-                json.dumps({"error": f"Failed to initialize index: {str(e)}"}),
+                json.dumps({"status": "Index initialized"}),
                 flush=True,
             )
-            raise
+
+        except Exception as e:
+            # If table doesn't exist, that's expected for first run
+            if _is_table_not_found_error(e):
+                self.index = None
+                print(
+                    json.dumps(
+                        {"status": "No existing index found. Will create on first indexing."}
+                    ),
+                    flush=True,
+                )
+            else:
+                # Restore stderr before sending error so it's visible
+                sys.stderr.close()
+                sys.stderr = old_stderr
+                send_error("Failed to initialize vector store", e)
+                return  # Don't restore stderr twice
+
+        finally:
+            # Always restore stderr (unless already restored in error handler)
+            if sys.stderr != old_stderr:
+                sys.stderr.close()
+                sys.stderr = old_stderr
 
     def index_files(self, file_paths: List[str]) -> None:
         """Index files that have changed or are new."""
@@ -149,9 +221,14 @@ class RAGEngine:
                     docs = reader.load_data()
                     documents.extend(docs)
                 except Exception as e:
+                    # Send warning with traceback for debugging, but continue processing other files
+                    tb = traceback.format_exc()
                     print(
                         json.dumps(
-                            {"warning": f"Failed to read {file_path}: {str(e)}"}
+                            {
+                                "warning": f"Failed to read {file_path}: {str(e)}",
+                                "traceback": tb,
+                            }
                         ),
                         flush=True,
                     )
@@ -161,23 +238,44 @@ class RAGEngine:
                 return
 
             # Update index with new documents
-            if self.index:
-                for doc in documents:
-                    self.index.insert(doc)
-
-                # Update cache
-                self.cache_manager.update_files(changed_files)
-
-                print(
-                    json.dumps(
-                        {"status": f"Successfully indexed {len(documents)} document(s)"}
-                    ),
-                    flush=True,
+            if not self.index:
+                # Create new index with the documents
+                self.index = VectorStoreIndex(
+                    nodes=[], storage_context=self._storage_context  # Start empty
                 )
 
+            # Insert documents - use from_documents for efficiency
+            try:
+                # If index exists, insert documents individually
+                for doc in documents:
+                    self.index.insert(doc)
+            except Exception as insert_error:
+                # If insertion fails due to missing table, create index from documents
+                if _is_table_not_found_error(insert_error):
+                    print(
+                        json.dumps({"status": "Creating index with documents..."}),
+                        flush=True,
+                    )
+                    # Create index from documents (more efficient than empty + insert loop)
+                    self.index = VectorStoreIndex.from_documents(
+                        documents, storage_context=self._storage_context
+                    )
+                else:
+                    # Real error - propagate it
+                    raise
+
+            # Update cache after all documents are successfully inserted
+            self.cache_manager.update_files(changed_files)
+
+            print(
+                json.dumps(
+                    {"status": f"Successfully indexed {len(documents)} document(s)"}
+                ),
+                flush=True,
+            )
+
         except Exception as e:
-            print(json.dumps({"error": f"Indexing failed: {str(e)}"}), flush=True)
-            raise
+            send_error("Indexing failed", e)
 
     def query(self, query_text: str, stream: bool = True):
         """Query the indexed documents."""
@@ -201,7 +299,7 @@ class RAGEngine:
                 print(json.dumps({"response": str(response)}), flush=True)
 
         except Exception as e:
-            print(json.dumps({"error": f"Query failed: {str(e)}"}), flush=True)
+            send_error("Query failed", e, raise_after=False)
 
 
 def main():
@@ -227,12 +325,10 @@ def main():
             except json.JSONDecodeError:
                 print(json.dumps({"error": "Invalid JSON input"}), flush=True)
             except Exception as e:
-                print(json.dumps({"error": str(e)}), flush=True)
+                send_error("Request processing failed", e, raise_after=False)
 
     except Exception as e:
-        print(
-            json.dumps({"error": f"Engine initialization failed: {str(e)}"}), flush=True
-        )
+        send_error("Engine initialization failed", e, raise_after=False)
         sys.exit(1)
 
 

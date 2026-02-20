@@ -62,6 +62,9 @@ npm run clean                  # or: rm -rf .local-notebook/
 # this.process.stdout?.on('data', (data: Buffer) => {
 #   console.error('Raw stdout:', data.toString());
 # });
+
+# Note: LanceDB warnings during index initialization are suppressed by temporarily
+# redirecting stderr in engine.py to avoid confusing users with benign messages
 ```
 
 ## Architecture Overview
@@ -122,11 +125,12 @@ The application runs as two separate processes that communicate via JSON over st
 - Table name: `"documents"` (explicitly set to avoid conflicts)
 - Initialized with `LanceDBVectorStore(uri=path, table_name="documents")`
 - Persists across sessions
-- Uses Gemini `text-embedding-004` model for vectors
+- Uses Gemini `models/embedding-001` model for vectors
 
 **Initialization behavior**:
 - First attempts to load existing index from LanceDB table
 - If table doesn't exist (fresh install), creates new empty index
+- **LanceDB Warning**: On first run, LanceDB may write "Table documents doesn't exist yet" to stderr - this is benign and suppressed during initialization by temporarily redirecting stderr
 - No data loss on restart - index persists in `.local-notebook/index/`
 - Delete `.local-notebook/` to reset and start fresh
 
@@ -169,8 +173,8 @@ Python scripts are discovered relative to `__dirname` in PythonBridge.
 
 ### LlamaIndex Settings (engine.py)
 ```python
-Settings.llm = GoogleGenAI(model="gemini-2.0-flash-exp")
-Settings.embed_model = GoogleGenAIEmbedding(model_name="models/text-embedding-004")
+Settings.llm = GoogleGenAI(model="models/gemini-1.5-flash")
+Settings.embed_model = GoogleGenAIEmbedding(model_name="models/embedding-001")
 Settings.node_parser = SentenceSplitter(chunk_size=512, chunk_overlap=50)
 ```
 

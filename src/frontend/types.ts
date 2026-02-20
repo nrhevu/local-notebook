@@ -22,6 +22,7 @@ export interface BackendResponse {
   token?: string;
   done?: boolean;
   error?: string;
+  traceback?: string;  // Python traceback for debugging
   status?: string;
   warning?: string;
   files?: string[];
