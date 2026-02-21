@@ -1,11 +1,25 @@
 """RAG engine for indexing and querying local files using LlamaIndex + Gemini + LanceDB."""
 
 import json
+import logging
 import os
 import sys
 import traceback
 from pathlib import Path
 from typing import List, Optional
+
+# Suppress INFO and WARNING logs from libraries - these go to stderr and confuse the frontend.
+# Only show ERROR and above from these chatty libraries.
+# Set root logger to ERROR to catch any library that doesn't use named loggers.
+logging.basicConfig(level=logging.ERROR)
+logging.getLogger("httpx").setLevel(logging.ERROR)
+logging.getLogger("httpcore").setLevel(logging.ERROR)
+logging.getLogger("llama_index").setLevel(logging.ERROR)
+logging.getLogger("llama_index.vector_stores.lancedb").setLevel(logging.ERROR)
+logging.getLogger("google.genai").setLevel(logging.ERROR)
+logging.getLogger("google.ai").setLevel(logging.ERROR)
+logging.getLogger("google_genai").setLevel(logging.ERROR)
+logging.getLogger("lancedb").setLevel(logging.ERROR)
 
 
 def check_dependencies():

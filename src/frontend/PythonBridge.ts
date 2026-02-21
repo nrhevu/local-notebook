@@ -56,9 +56,18 @@ export class PythonBridge {
    */
   private isBenignStderrMessage(errorStr: string): boolean {
     const benignPatterns: (string | RegExp)[] = [
-      // LanceDB writes this to stderr when table doesn't exist yet - it's expected on first run
+      // LanceDB/lance library messages about missing tables/datasets - expected on first run
       /table .+ doesn't exist/i,
       /table not found/i,
+      /no existing dataset/i,
+      // Python INFO logs (format: "timestamp - INFO - message")
+      /- INFO -/,
+      // Python WARNING logs from specific libraries we know are benign
+      /WARNING:llama_index/i,
+      // Rust lance library warnings (format: "[timestamp WARN lance::module] message")
+      /WARN\s+lance/i,
+      // HTTP request logging from httpx/httpcore
+      /HTTP Request: (GET|POST|PUT|DELETE|PATCH)/i,
     ];
 
     return benignPatterns.some(pattern => {
@@ -117,8 +126,10 @@ export class PythonBridge {
     console.error(`  Script: ${scriptPath}`);
 
     // Spawn Python process from virtual environment
+    // Set RUST_LOG=error to suppress INFO/WARN logs from lance (Rust library used by LanceDB)
     this.process = spawn(pythonExecutable, [scriptPath], {
       stdio: ['pipe', 'pipe', 'pipe'],
+      env: { ...process.env, RUST_LOG: 'error' },
     });
 
     // Handle stdout
